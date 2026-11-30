@@ -57,6 +57,7 @@ export class I18nService {
       'sobre-nos': 'about',
       contato: 'contact',
       baixar: 'download',
+      android: 'android',
     };
     const name = map[section] ?? 'home';
     const title = this.t(`meta.${name}.title`);

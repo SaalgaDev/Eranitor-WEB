@@ -62,14 +62,19 @@
   gap: var(--space-4);
   margin-top: var(--space-6);
   max-width: 28rem;
+  color: inherit;
+  text-decoration: none;
 }
+
+.download-main__qr:hover p strong { text-decoration: underline; }
 
 .download-main__qr-box {
   flex-shrink: 0;
   width: 5.5rem;
   height: 5.5rem;
   border-radius: var(--radius-md);
-  border: 2px dashed var(--grey-400);
+  border: 2px solid var(--hard-color);
+  background: #fff;
   display: flex;
   align-items: center;
   justify-content: center;

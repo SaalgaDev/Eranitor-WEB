@@ -34,6 +34,14 @@ export const routes: Routes = [
     title: 'Baixar o Eranitor',
   },
   {
+    path: 'android',
+    loadComponent: () =>
+      import('./pages/android/android.component').then(
+        (m) => m.AndroidComponent
+      ),
+    title: 'Eranitor para Android | Baixar APK',
+  },
+  {
     path: 'auth',
     component: AuthLayoutComponent,
     canActivate: [GuestGuard],

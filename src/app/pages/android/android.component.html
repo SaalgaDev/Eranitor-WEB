@@ -1,0 +1,39 @@
+<section class="section apk">
+  <div class="container apk__grid">
+    <div class="apk__intro" appReveal>
+      <span class="apk__tag">{{ 'page.android.tag' | translate }}</span>
+      <h1 class="apk__title">{{ 'page.android.title' | translate }}</h1>
+      <p class="apk__lead">{{ 'page.android.lead' | translate }}</p>
+
+      <div class="apk__notice" role="note">
+        <strong>{{ 'page.android.onlyAndroidTitle' | translate }}</strong>
+        <span>{{ 'page.android.onlyAndroidText' | translate }}</span>
+      </div>
+
+      <a class="cta cta--primary cta--lg apk__button" [href]="apkUrl" target="_blank" rel="noopener noreferrer">
+        {{ 'page.android.button' | translate }}
+      </a>
+      <p class="apk__meta">{{ 'page.android.meta' | translate }} {{ versao }} · APK</p>
+    </div>
+
+    <figure class="apk__qr" appReveal="scale">
+      <img src="assets/images/qr-eranitor-android.svg" width="280" height="280" [alt]="'page.android.qrAlt' | translate" />
+      <figcaption>{{ 'page.android.qrCaption' | translate }}</figcaption>
+    </figure>
+  </div>
+</section>
+
+<section class="section section--alt">
+  <div class="container container--narrow">
+    <h2 class="apk__steps-title">{{ 'page.android.stepsTitle' | translate }}</h2>
+    <ol class="apk__steps">
+      @for (i of passos; track i) {
+        <li appReveal [revealDelay]="i * 80">
+          <span class="apk__step-index">{{ i + 1 }}</span>
+          <p>{{ 'page.android.step.' + i | translate }}</p>
+        </li>
+      }
+    </ol>
+    <p class="apk__back"><a routerLink="/baixar">{{ 'page.android.back' | translate }}</a></p>
+  </div>
+</section>

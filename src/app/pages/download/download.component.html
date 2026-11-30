@@ -30,12 +30,10 @@
           </li>
         }
       </ol>
-      <div class="download-main__qr" role="note" appReveal>
-        <div class="download-main__qr-box" aria-hidden="true">
-          <span>{{ 'page.download.qrTitle' | translate }}</span>
-        </div>
-        <p>{{ 'page.download.qrText' | translate }}</p>
-      </div>
+      <a class="download-main__qr" routerLink="/android" appReveal>
+        <img class="download-main__qr-box" src="assets/images/qr-eranitor-android.svg" alt="" width="120" height="120" />
+        <p><strong>{{ 'page.download.qrTitle' | translate }}</strong><br />{{ 'page.download.qrText' | translate }}</p>
+      </a>
     </div>
     <div class="download-main__visual" appReveal="scale">
       <app-phone-mockup />
