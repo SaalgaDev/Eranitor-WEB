@@ -3,13 +3,7 @@
   leadKey="page.download.lead"
 >
   <div class="download-hero__badges">
-    @for (store of stores; track store.platform) {
-      <app-store-badge
-        [platform]="store.platform"
-        [available]="store.available"
-        [url]="store.url"
-      />
-    }
+    <a class="cta cta--primary cta--lg" routerLink="/android">{{ 'page.android.button' | translate }}</a>
   </div>
 </app-page-hero>
 

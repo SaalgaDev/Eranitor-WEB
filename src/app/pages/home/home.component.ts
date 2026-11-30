@@ -2,14 +2,13 @@ import { Component, OnInit } from '@angular/core';
 import { RouterLink } from '@angular/router';
 import { PhoneMockupComponent } from '../../shared/components/phone-mockup/phone-mockup.component';
 import { FeatureCardComponent } from '../../shared/components/feature-card/feature-card.component';
-import { StoreBadgeComponent } from '../../shared/components/store-badge/store-badge.component';
 import { RevealDirective } from '../../shared/directives/reveal.directive';
 import { TranslatePipe } from '../../shared/pipes/translate.pipe';
 
 @Component({
   selector: 'app-home',
   standalone: true,
-  imports: [RouterLink, PhoneMockupComponent, FeatureCardComponent, StoreBadgeComponent, RevealDirective, TranslatePipe],
+  imports: [RouterLink, PhoneMockupComponent, FeatureCardComponent, RevealDirective, TranslatePipe],
   templateUrl: './home.component.html',
   styleUrl: './home.component.scss',
 })

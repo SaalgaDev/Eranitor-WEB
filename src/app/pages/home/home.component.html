@@ -165,13 +165,12 @@
         <h2 appReveal [revealDelay]="80">{{ 'dlcta.title' | translate }}</h2>
         <p appReveal [revealDelay]="140">{{ 'dlcta.text' | translate }}</p>
         <div class="download-cta__badges" appReveal [revealDelay]="200">
-          <app-store-badge platform="google-play" [available]="false" />
-          <app-store-badge platform="app-store" [available]="false" />
+          <a class="cta cta--primary cta--lg" routerLink="/android">{{ 'page.android.button' | translate }}</a>
         </div>
-        <div class="download-cta__qr" role="note" appReveal [revealDelay]="260">
-          <div class="download-cta__qr-box" aria-hidden="true"><span>{{ 'dlcta.qrTitle' | translate }}</span></div>
-          <p>{{ 'dlcta.qrText' | translate }}</p>
-        </div>
+        <a class="download-cta__qr" routerLink="/android" appReveal [revealDelay]="260">
+          <img class="download-cta__qr-box" src="assets/images/qr-eranitor-android.svg" alt="" width="88" height="88" />
+          <p><strong>{{ 'dlcta.qrTitle' | translate }}</strong><br />{{ 'dlcta.qrText' | translate }}</p>
+        </a>
       </div>
     </div>
   </div>
