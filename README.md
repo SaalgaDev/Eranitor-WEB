@@ -379,3 +379,30 @@ Divergências entre os materiais que precisam ser resolvidas:
 | 7 | Versões do Angular | App em 17+, site em 18. Provavelmente intencional, vale confirmar |
 | 8 | Status das RNs | O documento marca as RNs como ✅ (implementáveis), mas o checklist está desmarcado. Nenhuma deve ser tratada como já implementada |
 | 9 | Diagramas | DER, Casos de Uso, Classes e Objeto ainda não foram incorporados a este documento |
+## Ciclo de estudos — P3.1
+
+Implementado em `/dashboard/ciclo`, sob os guards e o interceptor JWT existentes. Contrato backend aprovado: [souzzdev/Eranitor @ a5eb911](https://github.com/souzzdev/Eranitor/blob/a5eb911248adf2028d1e550ff4409e5022fe176e/docs/ciclo-estudos/api-contract.md). Adoção produtiva continua bloqueada no backend; esta implementação não autoriza merge, deploy ou P3.2. F-03 permanece adiado.
+
+A tela permite selecionar matérias ativas já cadastradas, definir 1–40 horas e níveis 1–5, ordenar até 40 matérias com controles de teclado, criar/substituir a configuração completa, acompanhar e concluir sessões de 60 minutos, visualizar a sucessora, confirmar arquivamento com pendentes, paginar ciclos/execuções e consultar snapshots/configuração arquivada. Configuração vigente e composição preservada da execução são exibidas separadamente. Não há algoritmo de alocação no Angular; `metaSessoes` é recebido como número e apenas formatado para exibição, sem novo cálculo ou envio ao backend. Referências históricas de matéria nulas são preservadas.
+
+Integração: POST `/ciclos`; GET/PUT/DELETE `/ciclos/atual`; POST `/ciclos/sessoes/{sessaoId}/concluir`; GET `/ciclos/historico`; GET `/ciclos/historico/{cicloId}/execucoes`; GET `/ciclos/historico/execucoes/{execucaoId}`. Todas usam `API_BASE` relativo e o interceptor existente, sem proprietário no payload de ciclos e sem chave de idempotência obrigatória. Respostas 204 são tratadas como corpo nulo. Erros usam `code/details`, inclusive duplicatas e sessões pendentes. Escritas são serializadas na interface; após sucesso ou erro, o estado autoritativo é relido. Gerações de leitura descartam respostas antigas de ciclo, páginas e detalhes; subscriptions são encerradas com o componente. Não há atualização otimista de sessões.
+
+### Desenvolvimento e validação sem produção
+
+O proxy padrão preexistente continua inalterado. Para testes locais, **use explicitamente** o proxy somente loopback, com backend autorizado e descartável na porta 8080:
+
+```bash
+npm ci --no-audit --no-fund
+npm run ng -- serve --host 127.0.0.1 --proxy-config proxy.local.conf.json
+CHROME_BIN=/caminho/do/chrome npm test -- --watch=false --browsers=ChromeHeadless
+npm run build
+./node_modules/.bin/tsc --noEmit -p tsconfig.app.json
+```
+
+Evidência local P3.1 (2026-12-16): **21 testes Jasmine/Karma aprovados**, zero falhas; nenhum spec de regressão preexistente foi encontrado na base. Testes de serviço cobrem os oito endpoints, corpo permitido, JWT via interceptor, 204, paginação, precisão/null e code/details. Componentes cobrem carregamento, erro, vazio, configuração, limites, cópia de snapshots, escrita serializada, confirmação e respostas antigas. Build Angular de produção e compilação TypeScript aprovados, sem dependências novas no projeto. A primeira compilação detectou uso de `DestroyRef.destroyed`, indisponível no Angular 18; corrigido com lifecycle existente e regressão validada.
+
+Fluxo adicional aprovado em Chromium real contra aplicação Spring/Security/JWT reais e PostgreSQL 17 descartável com V1–V4, usando o harness backend aprovado sem modificar seus arquivos: login na tela existente, criação de configuração com matérias registradas, leitura atual, PUT, conclusão das sessões, sucessora automática, arquivamento confirmado, histórico, execuções e detalhe. As oito rotas foram observadas por HTTP. Assets e requisições externos foram bloqueados no navegador; o proxy temporário apontou apenas ao backend loopback. Zero erros JavaScript e zero overflow horizontal em 320, 768, 1024 e 1440 px; foco de formulário e navegação Tab verificados, screenshots inspecionadas em mobile/desktop. Sem conexões produtivas. Capturas, logs e fixtures operacionais ficam fora do repositório.
+
+Limites: auditoria com leitor de tela/axe e navegadores diferentes de Chromium não executada. O fluxo real foi realizado por um script temporário de navegador e fixture Java externos ao repositório; a suíte versionada reproduz testes unitários/HTTP simulados, enquanto o E2E completo exige iniciar o harness descartável autorizado. As dependências travadas emitiram avisos de depreciação no npm ci; não houve atualização ou refatoração fora do escopo. A branch local existente partia de ff30dac8; os dois commits posteriores de origin/main foram preservados no remoto, sem modificar main ou incorporá-los silenciosamente à feature.
+
+Publicação pendente de acesso efetivo: o conector GitHub confirmou permissão de usuário `push: true`, mas recusou a criação da árvore Git com HTTP 403 (Resource not accessible by integration). HTTPS Git local não tem credencial de escrita; a deploy key backend é restrita ao outro repositório e SSH pessoal padrão não autenticou. Commit local preparado para publicar somente em feature/study-cycle assim que a integração obtiver Contents: Read and write ou uma identidade Git colaboradora estiver disponível. Sem tokens versionados, publicação remota confirmada ou alteração de remotos. Keep-awake sleep:idle foi estabelecido com monitor de 300 segundos; uma sessão longa recebeu SIGTERM, a interrupção foi detectada e a proteção restabelecida antes da validação/publicação final. O inibidor temporário é liberado ao terminar.

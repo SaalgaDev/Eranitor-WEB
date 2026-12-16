@@ -41,6 +41,7 @@ export class NavSidebarComponent {
 
   readonly menuItems: DashboardMenuItem[] = [
     { label: 'Início', route: '/dashboard' },
+    { label: 'Ciclo de estudos', route: '/dashboard/ciclo' },
     { label: 'Agenda', route: '/dashboard/agenda' },
     { label: 'Tarefas', route: '/dashboard/tarefas' },
     { label: 'Gerenciar matérias', route: '/dashboard/materias' },

@@ -1,0 +1,44 @@
+<header class="page-heading"><div><h1>Ciclo de estudos</h1><p>Organize as matérias e acompanhe uma sessão de cada vez.</p></div><button class="btn btn--ghost" type="button" [disabled]="busy || loading" (click)="carregar(); carregarHistorico()">Atualizar</button></header>
+@if (erro) { <p class="feedback error" role="alert">{{ erro }}</p> }
+@if (aviso) { <p class="feedback" role="status">{{ aviso }}</p> }
+@if (loading) { <p role="status" aria-live="polite">Carregando seu ciclo…</p> }
+@if (!loading && !loadFailed) {
+  @if (atual) {
+    <section class="panel"><h2>Configuração vigente</h2><p>{{ atual.disponibilidadeHoras }} horas · versão {{ atual.versaoConfig }}</p><p>Alterações na configuração valem a partir da próxima execução. A composição abaixo permanece preservada.</p><ol>@for (m of atual.materias; track m.materiaId) { <li>{{ m.nome }} · dificuldade {{ m.dificuldade }} · conteúdo {{ m.conteudo }}</li> }</ol><div class="actions"><button class="btn btn--primary" type="button" [disabled]="busy" (click)="editar()">Editar configuração</button><button class="btn btn--ghost" type="button" [disabled]="busy" (click)="arquivar()">Arquivar ciclo</button></div></section>
+    <app-ciclo-execucao [execucao]="atual.execucaoAtual" [editavel]="true" [busy]="busy" (concluir)="concluir($event)" />
+  } @else {
+    <section class="panel"><h2>Seu próximo ciclo começa aqui</h2><p>Selecione matérias já cadastradas e sua disponibilidade semanal.</p><button class="btn btn--primary" type="button" [disabled]="busy" (click)="editar()">Configurar ciclo</button></section>
+  }
+}
+@if (editando) {
+<section class="panel"><h2>{{ atual ? 'Editar configuração' : 'Novo ciclo' }}</h2><form (ngSubmit)="salvar()" #form="ngForm">
+  <fieldset [disabled]="busy || loading"><legend>Disponibilidade e matérias</legend>
+  <label for="horas">Horas disponíveis por semana (1–40)</label><input id="horas" name="horas" type="number" min="1" max="40" step="1" required [(ngModel)]="config.disponibilidadeHoras">
+  <label for="adicionar">Adicionar matéria (até 40)</label><select id="adicionar" #selecao (change)="adicionar(selecao.value); selecao.value = ''" [disabled]="config.materias.length >= 40"><option value="">Selecione uma matéria</option>@for (m of materias; track m.idMateria) { @if (disponivel(m.idMateria)) { <option [value]="m.idMateria">{{ m.nome }}</option> } }</select>
+  @if (!materias.length) { <p>Nenhuma matéria ativa disponível. <a routerLink="/dashboard/materias">Cadastre suas matérias</a> para continuar.</p> }
+  <p>A posição na lista define a ordem de apresentação. Cada sessão dura 60 minutos.</p>
+  <ol class="configuration">@for (m of config.materias; track m.materiaId; let i = $index) {
+    <li><h3>{{ nome(m.materiaId) }}</h3><label [for]="'d-' + i">Dificuldade (1–5)</label><input [id]="'d-' + i" [name]="'d-' + i" type="number" min="1" max="5" step="1" required [(ngModel)]="m.dificuldade"><label [for]="'c-' + i">Conteúdo (1–5)</label><input [id]="'c-' + i" [name]="'c-' + i" type="number" min="1" max="5" step="1" required [(ngModel)]="m.conteudo"><div class="actions"><button type="button" class="btn btn--ghost" [disabled]="i === 0" (click)="mover(i, -1)" [attr.aria-label]="'Mover ' + nome(m.materiaId) + ' para cima'">Subir</button><button type="button" class="btn btn--ghost" [disabled]="i === config.materias.length - 1" (click)="mover(i, 1)" [attr.aria-label]="'Mover ' + nome(m.materiaId) + ' para baixo'">Descer</button><button type="button" class="btn btn--ghost" (click)="config.materias.splice(i, 1)" [attr.aria-label]="'Remover ' + nome(m.materiaId) + ' da configuração'">Remover</button></div></li>
+  }</ol><p>{{ config.materias.length }} de 40 matérias · informe números inteiros nos limites indicados.</p><div class="actions"><button class="btn btn--primary" type="submit" [disabled]="!valido">{{ busy ? 'Salvando…' : 'Salvar configuração' }}</button><button class="btn btn--ghost" type="button" (click)="editando = false">Cancelar</button></div>
+  </fieldset></form></section>
+}
+<section class="panel"><h2>Histórico de ciclos</h2>
+@if (historyLoading) { <p role="status">Carregando histórico…</p> }
+@if (historico && !historyLoading) {
+  @if (!historico.content.length) { <p>Nenhum ciclo no histórico.</p> }
+  <ul class="history">@for (c of historico.content; track c.cicloId) { <li><button class="btn btn--ghost" type="button" (click)="selecionar(c)" [disabled]="busy">Ciclo {{ c.cicloId }} · {{ c.ativo ? 'Ativo' : 'Arquivado' }} · {{ c.totalExecucoes }} execuções</button></li> }</ul>
+  <nav class="actions" aria-label="Paginação de ciclos"><button class="btn btn--ghost" type="button" [disabled]="historico.page === 0" (click)="carregarHistorico(historico.page - 1)">Anterior</button><span>Página {{ historico.page + 1 }} de {{ historico.totalPages || 1 }}</span><button class="btn btn--ghost" type="button" [disabled]="historico.page + 1 >= historico.totalPages" (click)="carregarHistorico(historico.page + 1)">Próxima</button></nav>
+}
+</section>
+@if (selecionado) {
+<section class="panel"><h2>Ciclo {{ selecionado.cicloId }}</h2>
+@if (selecionado.configArquivada; as cfg) { <h3>Configuração final arquivada</h3><p>{{ cfg.disponibilidadeHoras }} horas · versão {{ cfg.versaoConfig }}</p><ol>@for (m of cfg.materias; track m.ordem) { <li>{{ m.nome }} · dificuldade {{ m.dificuldade }} · conteúdo {{ m.conteudo }}</li> }</ol> }
+@if (executionLoading) { <p role="status">Carregando execuções…</p> }
+@if (execucoes) {
+@if (!execucoes.content.length) { <p>Nenhuma execução registrada. A configuração final permanece disponível acima.</p> }
+<ul class="history">@for (e of execucoes.content; track e.execucaoId) { <li><button class="btn btn--ghost" type="button" (click)="abrir(e.execucaoId)">Execução {{ e.numero }} · {{ e.sessoesConcluidas }}/{{ e.totalSessoes }} concluídas · {{ e.status }}</button></li> }</ul>
+<nav class="actions" aria-label="Paginação de execuções"><button class="btn btn--ghost" type="button" [disabled]="execucoes.page === 0" (click)="selecionar(selecionado, execucoes.page - 1)">Anterior</button><span>Página {{ execucoes.page + 1 }} de {{ execucoes.totalPages || 1 }}</span><button class="btn btn--ghost" type="button" [disabled]="execucoes.page + 1 >= execucoes.totalPages" (click)="selecionar(selecionado, execucoes.page + 1)">Próxima</button></nav>
+}</section>
+}
+@if (detailLoading) { <p role="status">Carregando snapshot…</p> }
+@if (detalhe) { <app-ciclo-execucao [execucao]="detalhe" /> }

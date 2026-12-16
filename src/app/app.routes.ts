@@ -87,6 +87,11 @@ export const routes: Routes = [
         title: 'Tarefas | Eranitor',
       },
       {
+        path: 'ciclo',
+        loadComponent: () => import('./features/dashboard/pages/ciclo/ciclo.component').then(m => m.CicloComponent),
+        title: 'Ciclo de estudos | Eranitor',
+      },
+      {
         path: 'materias',
         loadComponent: () =>
           import('./features/dashboard/pages/materias/materias.component').then(
