@@ -26,6 +26,10 @@ export class CicloComponent implements OnInit {
   private destroyed = false;
   constructor() { this.destroy.onDestroy(() => { this.destroyed = true; }); }
   ngOnInit() { this.carregar(); this.carregarHistorico(); }
+  atualizar() {
+    if (this.busy || this.loading) return;
+    this.erro = ''; this.aviso = ''; this.limparSelecao(); this.carregar(); this.carregarHistorico();
+  }
   carregar() {
     const generation = ++this.generation; this.loading = true;
     forkJoin({ atual: this.api.atual(), materias: this.api.materias() }).pipe(takeUntilDestroyed(this.destroy)).subscribe({

@@ -1,4 +1,4 @@
-<header class="page-heading"><div><h1>Ciclo de estudos</h1><p>Organize as matérias e acompanhe uma sessão de cada vez.</p></div><button class="btn btn--ghost" type="button" [disabled]="busy || loading" (click)="carregar(); carregarHistorico()">Atualizar</button></header>
+<header class="page-heading"><div><h1>Ciclo de estudos</h1><p>Organize as matérias e acompanhe uma sessão de cada vez.</p></div><button class="btn btn--ghost" type="button" [disabled]="busy || loading" (click)="atualizar()">Atualizar</button></header>
 @if (erro) { <p class="feedback error" role="alert">{{ erro }}</p> }
 @if (aviso) { <p class="feedback" role="status">{{ aviso }}</p> }
 @if (loading) { <p role="status" aria-live="polite">Carregando seu ciclo…</p> }

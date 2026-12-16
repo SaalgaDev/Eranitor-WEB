@@ -406,3 +406,37 @@ Fluxo adicional aprovado em Chromium real contra aplicação Spring/Security/JWT
 Limites: auditoria com leitor de tela/axe e navegadores diferentes de Chromium não executada. O fluxo real foi realizado por um script temporário de navegador e fixture Java externos ao repositório; a suíte versionada reproduz testes unitários/HTTP simulados, enquanto o E2E completo exige iniciar o harness descartável autorizado. As dependências travadas emitiram avisos de depreciação no npm ci; não houve atualização ou refatoração fora do escopo. A branch local existente partia de ff30dac8; os dois commits posteriores de origin/main foram preservados no remoto, sem modificar main ou incorporá-los silenciosamente à feature.
 
 Publicação pendente de acesso efetivo: o conector GitHub confirmou permissão de usuário `push: true`, mas recusou a criação da árvore Git com HTTP 403 (Resource not accessible by integration). HTTPS Git local não tem credencial de escrita; a deploy key backend é restrita ao outro repositório e SSH pessoal padrão não autenticou. Commit local preparado para publicar somente em feature/study-cycle assim que a integração obtiver Contents: Read and write ou uma identidade Git colaboradora estiver disponível. Sem tokens versionados, publicação remota confirmada ou alteração de remotos. Keep-awake sleep:idle foi estabelecido com monitor de 300 segundos; uma sessão longa recebeu SIGTERM, a interrupção foi detectada e a proteção restabelecida antes da validação/publicação final. O inibidor temporário é liberado ao terminar.
+
+## P3.2 — pré-validação integrada local
+
+Autorização LOCAL_INTEGRATED_VALIDATION, base frontend `961e4920bac8ab3b8ba3c626cebab5ca9d5875f4`, backend aprovado `a5eb911248adf2028d1e550ff4409e5022fe176e`. P3.1 continua sem publicação/aceite independente; esta execução **não aprova P3.1 nem P3.2**, não inicia P4 e não tenta autenticação ou publicação. Backend e dependências do projeto permanecem inalterados.
+
+Achado confirmado: após falha de leitura, o botão Atualizar recuperava os dados, mas mantinha o alerta antigo. Reprodução Jasmine anterior à correção: 21 testes aprovados e um teste novo falhando. Correção em `src/app/features/dashboard/pages/ciclo/ciclo.component.ts` (`atualizar`) e binding em `ciclo.component.html`: a atualização explícita limpa feedback e seleção histórica antes de reler; a reconciliação automática após erro de escrita continua preservando a mensagem de erro. Regressões em `ciclo.component.spec.ts` também verificam limite 40/41 e erro de escrita após releitura.
+
+Validação local: **24 Jasmine/Karma aprovados**, zero falhas, compilação TypeScript e build Angular de produção aprovados. Os 21 testes P3.1 foram preservados, sem somar execuções repetidas. Revisão do serviço/modelos confirmou os oito endpoints, payload sem ownership, JWT no interceptor existente, 204/null, precisão de quotas somente para exibição e nenhuma duplicação do alocador.
+
+O runner versionado `scripts/validate-study-cycle-local.cjs` usa HTTP real através de proxy exclusivamente loopback para aplicação Spring real, JWT e PostgreSQL 17 descartável com V1–V4. Verifica: isolamento com 404 uniforme versus IDs inexistentes; 401 sem token e JWT realmente expirado assinado com chave **sintética do ambiente descartável**; code/details, payload inválido e 41 itens; PUT preservando o snapshot aberto; clique duplicado com uma única escrita; duas abas concluindo a última sessão com uma única sucessora; replay estrutural; cancelar/confirmar arquivo; 12 ciclos e 12 execuções para paginação real; exclusão de matéria após arquivo e referência nula; resposta real capturada/atrasada sem sobrescrever a seleção posterior. O navegador bloqueia destinos externos, e o runner rejeita URL de aplicação fora de loopback. Não substitui respostas por mocks nos cenários integrados; a barreira de atraso usa route.fetch contra o backend real.
+
+Para repetir com ferramentas externas ao projeto (Playwright, axe-core e navegadores de teste), iniciar primeiro o backend/harness descartável autorizado e servir o build Angular com proxy local, depois:
+
+```bash
+CHROME_BIN=/caminho/do/chrome npm test -- --watch=false --browsers=ChromeHeadless
+npm run build
+./node_modules/.bin/tsc --noEmit -p tsconfig.app.json
+# Fornecer a chave JWT exclusivamente sintética do harness no ambiente, sem versioná-la.
+# NODE_PATH aponta para as ferramentas temporárias, não há nova dependência no package.json.
+NODE_PATH=/caminho/das/ferramentas/node_modules \
+ERANITOR_LOCAL_URL=http://127.0.0.1:14200 \
+ERANITOR_CHROME_BIN=/caminho/do/chrome-headless-shell \
+node scripts/validate-study-cycle-local.cjs
+```
+
+O runner exige `ERANITOR_TEST_JWT_KEY` previamente definido no ambiente do teste descartável, nunca uma chave produtiva. As fixtures Java/proxy de inicialização permanecem externas ao frontend e não alteram o backend; o comando do runner pressupõe que estejam ativos. Artefatos locais ficam em `/tmp/eranitor-p32-audit` por padrão. Falhas iniciais do runner foram de sincronização de fixture (segunda aba já autenticada, espera do modal e barreira sem limite); corrigidas no runner, sem atribuí-las ao produto. As esperas HTTP/barreiras agora têm limites.
+
+Limitações: teste manual com leitor de tela e WebKit/Safari não executado; axe não substitui auditoria humana. Nenhuma nova regra de negócio, migração, dependência, credencial operacional ou URL produtiva foi adicionada. F-03 continua adiado, produção bloqueada e publicação P3.1 pendente de acesso/decisão humana. A aprovação independente continua necessária. Evidência final de navegadores e cleanup registrada a seguir.
+
+Resultado final P3.2_PREVALIDATION: **24 testes Jasmine/Karma**, zero falhas; TypeScript e build de produção aprovados. **Dois fluxos integrados completos**, Chromium e Firefox, passaram contra backend real/PostgreSQL 17: oito rotas, JWT expirado, ownership/404, code/details, substituição, sucessora única em duas abas, replay, arquivo, paginação real, nulls e resposta histórica real atrasada. O clique duplo síncrono produziu **uma escrita** em cada navegador. Zero erros JavaScript e zero overflow em 320/768/1024/1440 px nos dois navegadores. **Seis scans axe do módulo app-ciclo**, formulário/ativo/histórico em cada navegador, com zero violações WCAG A/AA reportadas; foco e Escape também verificados. Não equivale a certificação integral de acessibilidade do aplicativo.
+
+Diff para revisão a partir de `961e4920`: `ciclo.component.ts` adiciona a atualização explícita; `ciclo.component.html` a conecta ao botão; `ciclo.component.spec.ts` acrescenta três regressões; `scripts/validate-study-cycle-local.cjs` conserva a auditoria integrada local reproduzível; este README registra evidências e limites. Nenhum arquivo backend foi alterado. Publicação/autenticação não tentadas nesta fase. Keep-awake temporário sleep:idle foi confirmado e monitorado a cada 300s, sem alteração permanente ou de screen locking, com liberação ao encerrar. Cleanup de containers e diff-check devem ser conferidos antes do commit local.
+
+Conferência final: zero containers com a label do harness após shutdown; backend com working tree limpa e HEAD aprovado preservado; `git diff --check` e `node --check scripts/validate-study-cycle-local.cjs` aprovados. Alterações mantidas apenas em commit local de feature/study-cycle.
