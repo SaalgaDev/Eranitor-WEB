@@ -3,6 +3,8 @@ const { chromium, firefox } = require('playwright');
 const assert = require('node:assert/strict');
 const crypto = require('node:crypto');
 const fs = require('node:fs');
+const { verifyFixture } = require('./local-cycle-isolation.cjs');
+const fixtureOptions = () => ({ manifestPath: process.env.ERANITOR_FIXTURE_MANIFEST, origin, key });
 const origin = process.env.ERANITOR_LOCAL_URL || 'http://127.0.0.1:14200';
 assert(['127.0.0.1', 'localhost'].includes(new URL(origin).hostname), 'Loopback URL required');
 const artifactDir = process.env.ERANITOR_AUDIT_DIR || '/tmp/eranitor-p32-audit';
@@ -11,7 +13,8 @@ const key = process.env.ERANITOR_TEST_JWT_KEY;
 assert(key, 'Disposable test JWT key must be provided; never use production credentials');
 function bounded(p, label) { return Promise.race([p, new Promise((_, reject) => { const timer = setTimeout(() => reject(new Error(label)), 20000); timer.unref(); })]); }
 async function request(method, path, body, token, expected = 200) {
-  const r = await fetch(origin + '/api' + path, { signal: AbortSignal.timeout(20000), method, headers: { 'Content-Type': 'application/json', ...(token ? { Authorization: 'Bearer ' + token } : {}) }, body: body ? JSON.stringify(body) : undefined });
+  if (!['GET', 'HEAD'].includes(method)) await verifyFixture(fixtureOptions());
+  const r = await fetch(origin + '/api' + path, { redirect: 'error', signal: AbortSignal.timeout(20000), method, headers: { 'Content-Type': 'application/json', ...(token ? { Authorization: 'Bearer ' + token } : {}) }, body: body ? JSON.stringify(body) : undefined });
   assert.equal(r.status, expected, method + ' ' + path);
   const text = await r.text(); return text ? JSON.parse(text) : null;
 }
@@ -25,7 +28,7 @@ async function run(engine, name) {
   const browser = await engine.launch(name === 'chromium' ? { executablePath: process.env.ERANITOR_CHROME_BIN, args: ['--no-sandbox'] } : {});
   try {
     const context = await browser.newContext({ viewport: { width: 1440, height: 1100 } });
-    await context.route('**/*', route => { const u = new URL(route.request().url()); return ['127.0.0.1', 'localhost'].includes(u.hostname) || u.protocol === 'data:' ? route.continue() : route.abort(); });
+    await context.route('**/*', async route => { const r = route.request(), u = new URL(r.url()); if (u.protocol === 'data:') return route.continue(); if (u.origin !== origin) return route.abort(); if (!['GET', 'HEAD'].includes(r.method())) { try { await verifyFixture(fixtureOptions()); } catch { errors.push('Disposable fixture verification failed'); return route.abort(); } } return route.continue(); });
     const errors = [], endpoints = new Set();
     context.on('page', p => { p.on('pageerror', e => errors.push(e.message)); p.on('request', r => { if (r.url().includes('/api/ciclos')) endpoints.add(r.method() + ' ' + new URL(r.url()).pathname); }); });
     async function open() {
@@ -100,6 +103,36 @@ async function run(engine, name) {
     assert.equal((await request('GET', `/ciclos/historico/execucoes/${original.execucaoAtual.execucaoId}`, null, owner.token)).materias[0].materiaId, null);
     await accessibility('history');
     await tab.close();
+    console.log(name + ': F-05 draft and confirmation identity checks');
+    const configFor = hours => ({ disponibilidadeHoras: hours, materias: [{ materiaId: subjects[1].idMateria, dificuldade: 1, conteudo: 1 }] });
+    async function create(hours = 1) { return request('POST', '/ciclos', configFor(hours), owner.token, 201); }
+    async function archive() { return request('DELETE', '/ciclos/atual?descartarPendentes=true', null, owner.token, 204); }
+    async function refresh() { const loaded = page.waitForResponse(r => r.url().includes('/api/ciclos/atual') && r.request().method() === 'GET'); await page.getByRole('button', { name: 'Atualizar', exact: true }).click(); await (await loaded).finished(); await page.evaluate(() => new Promise(requestAnimationFrame)); }
+    async function edit(hours) { await page.getByRole('button', { name: 'Editar configuração', exact: true }).click(); await page.locator('#horas').fill(String(hours)); }
+    async function save() { const saved = page.waitForResponse(r => r.url().endsWith('/api/ciclos/atual') && r.request().method() === 'PUT'); await page.getByRole('button', { name: 'Salvar configuração', exact: true }).click(); await (await saved).finished(); }
+    await create(); await refresh(); await edit(5); await archive(); await refresh();
+    assert.equal(await page.getByRole('button', { name: 'Salvar configuração', exact: true }).count(), 0, 'edit-to-create retained a draft');
+    await request('GET', '/ciclos/atual', null, owner.token, 204);
+    await page.getByRole('button', { name: 'Configurar ciclo', exact: true }).click(); await page.locator('#adicionar').selectOption(String(subjects[1].idMateria)); await page.locator('#horas').fill('5');
+    const other = await create(2); await refresh(); assert.equal(await page.getByRole('button', { name: 'Salvar configuração', exact: true }).count(), 0, 'create-to-edit retained a draft');
+    assert.equal((await request('GET', '/ciclos/atual', null, owner.token)).disponibilidadeHoras, 2);
+    await edit(3); await save(); await page.getByText('3 horas · versão 2', { exact: true }).waitFor();
+    await edit(5); await archive(); const replacement = await create(); await refresh();
+    assert.notEqual(replacement.cicloId, other.cicloId); assert.equal(await page.getByRole('button', { name: 'Salvar configuração', exact: true }).count(), 0, 'cycle A draft remained on B');
+    await edit(4);
+    const failAfterPreflight = async route => { if (route.request().method() !== 'PUT') return route.continue(); await verifyFixture(fixtureOptions()); await archive(); await route.continue(); };
+    await page.route('**/api/ciclos/atual', failAfterPreflight); await save(); await page.unroute('**/api/ciclos/atual', failAfterPreflight);
+    await page.getByRole('alert').filter({ hasText: /arquivado|disponível/ }).waitFor();
+    assert.equal(await page.getByRole('button', { name: 'Salvar configuração', exact: true }).count(), 0, 'failed mutation reconciliation retained a draft');
+    const same = await create(2); await refresh(); await edit(4); await request('PUT', '/ciclos/atual', configFor(3), owner.token); await refresh();
+    assert.equal(await page.locator('#horas').inputValue(), '4', 'same-cycle refresh discarded ordinary edits'); await save();
+    const kept = await request('GET', '/ciclos/atual', null, owner.token); assert.equal(kept.cicloId, same.cicloId); assert.equal(kept.disponibilidadeHoras, 4);
+    await page.getByRole('button', { name: 'Arquivar ciclo', exact: true }).click(); await page.getByRole('dialog').waitFor(); await archive(); const duringConfirm = await create();
+    await page.getByRole('dialog').getByRole('button', { name: 'Arquivar ciclo', exact: true }).click(); await page.getByText(/mudaram durante a confirmação/).waitFor();
+    assert.equal((await request('GET', '/ciclos/atual', null, owner.token)).cicloId, duringConfirm.cicloId);
+    await archive(); const beforeConfirm = await create(); await page.getByRole('button', { name: 'Arquivar ciclo', exact: true }).click(); await page.getByText(/O ciclo mudou/).waitFor();
+    assert.equal(await page.getByRole('dialog').count(), 0); assert.equal((await request('GET', '/ciclos/atual', null, owner.token)).cicloId, beforeConfirm.cicloId);
+    await archive(); await refresh();
     console.log(name + ': nullable detail passed; checking expiration');
     const parts = owner.token.split('.'), payload = JSON.parse(Buffer.from(parts[1], 'base64url')); payload.exp = Math.floor(Date.now() / 1000) - 60;
     const unsigned = parts[0] + '.' + Buffer.from(JSON.stringify(payload)).toString('base64url');
@@ -108,7 +141,7 @@ async function run(engine, name) {
     await page.evaluate(t => localStorage.setItem('eranitor_access_token', t), expired); await page.getByRole('button', { name: 'Atualizar', exact: true }).click();
     await page.waitForURL(/\/auth\/login/); assert.equal(await page.evaluate(() => localStorage.getItem('eranitor_auth_user')), null);
     assert.deepEqual(errors, []);
-    return { browser: name, result: 'PASS', viewports: [320, 768, 1024, 1440], axeViolations: 0, auditStages, pageErrors: errors.length, doubleClickWrites, endpoints: [...endpoints], cases: ['ownership404', 'expiredJWT401', 'duplicateClicks', 'twoTabsOneSuccessor', 'archivalCancelConfirm', 'historyPagination', 'executionPagination', 'nullableSubjects', 'staleRealResponse'] };
+    return { browser: name, result: 'PASS', viewports: [320, 768, 1024, 1440], axeViolations: 0, auditStages, pageErrors: errors.length, doubleClickWrites, endpoints: [...endpoints], cases: ['ownership404', 'expiredJWT401', 'duplicateClicks', 'twoTabsOneSuccessor', 'archivalCancelConfirm', 'historyPagination', 'executionPagination', 'nullableSubjects', 'staleRealResponse', 'editToCreate', 'createToEdit', 'cycleIdentityChange', 'failedMutationReconciliation', 'sameCycleLastWriteWins', 'staleArchiveConfirmation'] };
   } finally { await browser.close(); }
 }
-(async () => { const results = []; for (const [engine, name] of [[chromium, 'chromium'], [firefox, 'firefox']]) results.push(await run(engine, name)); console.log(JSON.stringify(results)); })().catch(e => { console.error(e.stack); process.exitCode = 1; });
+(async () => { await verifyFixture(fixtureOptions()); const results = []; for (const [engine, name] of [[chromium, 'chromium'], [firefox, 'firefox']]) results.push(await run(engine, name)); console.log(JSON.stringify(results)); })().catch(e => { console.error(e.stack); process.exitCode = 1; });

@@ -440,3 +440,41 @@ Resultado final P3.2_PREVALIDATION: **24 testes Jasmine/Karma**, zero falhas; Ty
 Diff para revisão a partir de `961e4920`: `ciclo.component.ts` adiciona a atualização explícita; `ciclo.component.html` a conecta ao botão; `ciclo.component.spec.ts` acrescenta três regressões; `scripts/validate-study-cycle-local.cjs` conserva a auditoria integrada local reproduzível; este README registra evidências e limites. Nenhum arquivo backend foi alterado. Publicação/autenticação não tentadas nesta fase. Keep-awake temporário sleep:idle foi confirmado e monitorado a cada 300s, sem alteração permanente ou de screen locking, com liberação ao encerrar. Cleanup de containers e diff-check devem ser conferidos antes do commit local.
 
 Conferência final: zero containers com a label do harness após shutdown; backend com working tree limpa e HEAD aprovado preservado; `git diff --check` e `node --check scripts/validate-study-cycle-local.cjs` aprovados. Alterações mantidas apenas em commit local de feature/study-cycle.
+
+## P3.2 — remediação F-05 (2026-12-17)
+
+Diretiva TARGETED_FRONTEND_REMEDIATION sobre `2cf1682f799016da5e4a2ef5682a9dcd583c862c`; backend aprovado `a5eb911248adf2028d1e550ff4409e5022fe176e`. A publicação anterior já contém P3.1 e a pré-validação local P3.2; aprovação independente de P3 continua pendente. F-03 continua adiado; produção, merge, deploy e P4 não autorizados.
+
+**F-05 reproduzida antes da correção:** três novas Jasmine falharam com 24 anteriores aprovadas: edição virou criação, criação virou substituição e rascunho de A foi enviado a B após refresh. O formulário agora captura intenção (criar/editar) e identidade original ao abrir. Releitura que muda a identidade fecha e descarta o rascunho com aviso, exigindo nova ação explícita. Salvar não escolhe POST/PUT pelo estado mutável da tela: usa a intenção capturada e verifica novamente a identidade por GET antes de escrever. Falha de leitura não autoriza escrita; falha de mutação reconcilia o estado e invalida o rascunho se o alvo mudou. Refresh da mesma identidade preserva a edição, mesmo com versão de configuração diferente, mantendo o last-write-wins ratificado.
+
+Arquivamento captura a identidade e relê o ativo antes de abrir o diálogo e após a confirmação. Identidade, execução ou quantidade de pendentes diferentes cancelam a tentativa e exigem nova confirmação; não há DELETE automático de um ciclo substituto observado. O foco do formulário usa pós-renderização Angular (`afterNextRender`) em vez de timer: a integração Firefox revelou que o timer podia disparar antes de o campo existir.
+
+**Limitação residual da API:** GETs de preflight não são precondições atômicas. POST protege criação concorrente pelo conflito de ativo; PUT e DELETE operam sobre `/atual` e não recebem ID/versão esperados. Uma troca não observada entre a última leitura e a transação de escrita ainda pode atingir o ativo encontrado pelo servidor. As guardas frontend detectam o que foi observado e reduzem a janela, mas não prometem identidade atômica ou controle otimista. Nenhuma alteração de contrato, comparação de versão ou mecanismo de concorrência novo foi introduzido.
+
+### Runner: autorização descartável obrigatória
+
+As instruções anteriores que exigiam somente loopback ficam substituídas: **loopback não prova que o backend é descartável**. `local-cycle-isolation.cjs` exige manifesto privado, do usuário atual, não simbólico e não expirado. Confere o backend limpo no commit aprovado; processo/classfile da fixture; Docker explicitamente local, PostgreSQL 17 em execução, label/token e binding loopback da autorização criada pelo PostgresHarness; processo/código SHA-256 do proxy; e prova de nonce do proxy para o destino aprovado. A chave JWT deve ser exclusivamente a do perfil de teste aprovado. Verificação ocorre antes do primeiro cadastro e antes de cada mutação, inclusive as emitidas pelo navegador. Redirecionamentos HTTP do runner são rejeitados e o navegador bloqueia origens fora da origem comprovada. Manifesto ausente/expirado, backend diferente ou prova divergente impedem mutações.
+
+A fixture e o proxy são versionados **apenas como ferramentas de teste frontend**: `FrontendFixture.java` chama o PostgresHarness já aprovado, `start-local-cycle-fixture.py` compila contra o backend e cria a prova privada, e `local-cycle-proxy.py` fixa o destino loopback. Não há arquivo backend modificado, pacote novo ou alteração produtiva. Esses controles previnem apontamento acidental; não pretendem defender contra um usuário local hostil que controla o código e o daemon Docker. A autorização expira; se expirar, encerrar e recriar a fixture, nunca editar sua validade manualmente.
+
+Reprodução (JDK21, Docker local e ferramentas temporárias Playwright/axe já disponíveis fora do projeto):
+
+```bash
+npm run build
+# Terminal 1: iniciar somente o harness aprovado; Ctrl-C encerra proxy, aplicação e container.
+python3 scripts/start-local-cycle-fixture.py --backend /caminho/para/Eranitor
+# Terminal 2: usar ERANITOR_FIXTURE_MANIFEST impresso pelo launcher e a chave sintética do perfil test.
+# Não publicar os arquivos privados nem valores de chave/nonce/autorização.
+NODE_PATH=/caminho/das/ferramentas/node_modules \
+ERANITOR_CHROME_BIN=/caminho/do/chrome-headless-shell \
+node scripts/validate-study-cycle-local.cjs
+CHROME_BIN=/caminho/do/chrome npm test -- --watch=false --browsers=ChromeHeadless
+node --test scripts/local-cycle-isolation.test.cjs
+./node_modules/.bin/tsc --noEmit -p tsconfig.app.json
+```
+
+`ERANITOR_FIXTURE_MANIFEST` e `ERANITOR_TEST_JWT_KEY` precisam estar definidos no ambiente do terminal 2. O proxy e o navegador são locais; não usar o proxy produtivo padrão. Logs, manifestos, autorizações e capturas ficam fora do repositório. A primeira tentativa Jasmine não encontrou o navegador temporário antigo; ele foi recriado. Uma integração intermediária revelou a corrida de foco no Firefox, corrigida e revalidada. Resultados finais e cleanup registrados a seguir.
+
+Resultado final F-05: **35 Jasmine/Karma aprovados** (24 anteriores preservados + 11 regressões), **seis controles negativos Node** aprovados, zero falhas finais ou skips; TypeScript, build Angular de produção, sintaxe Node/Python e `git diff --check` aprovados. **Dois fluxos reais**, Chromium e Firefox, passaram nas oito rotas contra PostgreSQL 17 descartável: os três alvos de F-05, abertura explícita, reconciliação de mutação realmente falhada, edição legítima da mesma identidade/last-write-wins e troca antes/durante confirmação de arquivo. Preservados JWT expirado, ownership/404, duas abas/única sucessora, clique duplo, paginação e nulls. Seis scans axe do módulo (formulário/ativo/histórico em cada navegador) com zero violações; zero erros JavaScript ou overflow nas quatro larguras. Execuções repetidas não foram somadas aos totais.
+
+Revisão de publicação restrita à remediação frontend, regressões, ferramentas descartáveis e README. Nenhum segredo, manifesto, log, captura, arquivo operacional sensível, dependência nova ou alteração backend versionado. O launcher foi encerrado com cleanup controlado; `docker ps -aq --filter label=com.eranitor.smoke` retornou zero containers. Backend permaneceu limpo em a5eb911; remoto frontend conferido contra 2cf1682f antes da publicação. Keep-awake sleep:idle confirmado e monitorado a cada 300s durante a execução, sem alterar locking ou política permanente, com liberação ao término. Remediação implementada/testada para revisão independente; não constitui aprovação automática de P3 nem avanço a P4. WebKit e leitor de tela manual permanecem fora da validação executada.
